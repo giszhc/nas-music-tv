@@ -86,7 +86,7 @@ public class LibraryActivity extends Activity {
         @Override public int getSize(android.graphics.Paint p,CharSequence text,int start,int end,android.graphics.Paint.FontMetricsInt fm){android.graphics.Paint small=new android.graphics.Paint(p);small.setTextSize(p.getTextSize()*.64f);return (int)(small.measureText(text,start,end)+p.getTextSize()*.3f);}
         @Override public void draw(android.graphics.Canvas canvas,CharSequence text,int start,int end,float x,int top,int y,int bottom,android.graphics.Paint original){android.graphics.Paint p=new android.graphics.Paint(original);float size=p.getTextSize();p.setTextSize(size*.64f);float width=getSize(original,text,start,end,null),height=size*.72f,baseline=y-size*.09f;p.setColor(lossless?0xFFE6CF92:0xFFBFC0C1);canvas.drawRoundRect(x,baseline-height,x+width,baseline+size*.06f,size*.04f,size*.04f,p);p.setColor(0xFF494741);canvas.drawText(text,start,end,x+size*.15f,baseline-size*.04f,p);}
     }
-    public static String quality(Entry e){String n=e.name.toLowerCase(java.util.Locale.ROOT);return n.endsWith(".flac")||n.endsWith(".wav")||n.endsWith(".aiff")?"SQ":n.endsWith(".mp3")?"MP3":n.endsWith(".m4a")||n.endsWith(".aac")?"AAC":"AUDIO";}
+    public static String quality(Entry e){if(e.isVideo())return "视频";String n=e.name.toLowerCase(java.util.Locale.ROOT);return n.endsWith(".flac")||n.endsWith(".wav")||n.endsWith(".aiff")?"SQ":n.endsWith(".mp3")?"MP3":n.endsWith(".m4a")||n.endsWith(".aac")?"AAC":n.endsWith(".wma")?"WMA":"AUDIO";}
     public static void recolor(LinearLayout card,boolean focus){((TextView)card.findViewWithTag("song_title")).setTextColor(focus?Ui.TEXT_ON_LIGHT:Ui.TEXT);((TextView)card.findViewWithTag("song_meta")).setTextColor(focus?Ui.TEXT2_ON_LIGHT:Ui.TEXT2);((TextView)card.findViewWithTag("song_playing")).setTextColor(focus?Ui.TEXT_ON_LIGHT:Ui.TEXT);}
 
     private void preview(Entry e){
@@ -112,7 +112,9 @@ public class LibraryActivity extends Activity {
     private void menu(){
         if(moduleId!=null){HomeModules.manage(this,moduleId,()->{if(HomeModules.get(this,moduleId)==null){finish();return;}reload();render(false);});return;}
         if(collection==3){editing=!editing;hint.setText(editing?"按返回键完成":"按菜单键编辑");render(true);return;}
-        new TvChoiceDialog(this,"更多操作",new String[]{"播放全部","正在播放","搜索","我的","设置","清空导入内容"},-1,index->{if(index==0)play(tracks,0);else if(index==1)openPlayer();else if(index==2)Ui.open(this,new Intent(this,SearchActivity.class));else if(index==3)Ui.open(this,new Intent(this,MusicHomeActivity.class));else if(index==4)openSettings();else confirmClearImportedAudio();}).show();
+        String[] actions={"播放全部","正在播放","搜索","我的","设置","清空导入内容"};
+        if(collection==0||collection==6){actions=java.util.Arrays.copyOf(actions,7);actions[6]="扫描";}
+        new TvChoiceDialog(this,"更多操作",actions,-1,index->{if(index==0)play(tracks,0);else if(index==1)openPlayer();else if(index==2)Ui.open(this,new Intent(this,SearchActivity.class));else if(index==3)Ui.open(this,new Intent(this,MusicHomeActivity.class));else if(index==4)openSettings();else if(index==6)SourceBrowser.scan(this,null,()->{reload();render(false);});else confirmClearImportedAudio();}).show();
     }
     private void confirmClearImportedAudio(){
         new TvChoiceDialog(this,"清空所有导入内容？",new String[]{"取消","确认清空（保留原始文件）"},-1,index->{

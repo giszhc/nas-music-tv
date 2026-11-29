@@ -16,16 +16,30 @@ final class HomeModules {
     static Module get(Context c,String id){for(Module m:all(c))if(m.id.equals(id))return m;return null;}
     static String name(Context c,String id){Module m=get(c,id);return m==null?"自定义内容":m.name;}
     static List<Entry> entries(Context c,String id){return MusicLibrary.read(c,"module_"+id);}
-    static int add(Context c,String id,List<Entry> source){Module m=get(c,id);if(m==null)return 0;List<Entry> list=entries(c,id);Set<String> keys=new HashSet<>();for(Entry e:list)keys.add(MusicLibrary.key(e));int n=0;for(Entry e:source)if(e.isAudio()&&keys.add(MusicLibrary.key(e))){Entry copy=new Entry(e.name,false,e.source);copy.path=e.path;copy.id=e.id;copy.size=e.size;copy.audiobook=m.spoken;list.add(copy);n++;}MusicLibrary.write(c,"module_"+id,list);return n;}
+    static int add(Context c,String id,List<Entry> source){Module m=get(c,id);if(m==null)return 0;List<Entry> list=entries(c,id);Set<String> keys=new HashSet<>();for(Entry e:list)keys.add(MusicLibrary.key(e));int n=0;for(Entry e:source)if(e.isPlayable()&&keys.add(MusicLibrary.key(e))){Entry copy=new Entry(e.name,false,e.source);copy.mimeType=e.mimeType;copy.path=e.path;copy.id=e.id;copy.size=e.size;copy.audiobook=m.spoken;list.add(copy);n++;}MusicLibrary.write(c,"module_"+id,list);return n;}
+    static void rememberDirectory(Context c,String id,String path){
+        String key=id==null?"playlist_directories":"directories_"+id;
+        Set<String> paths=new HashSet<>(prefs(c).getStringSet(key,Collections.emptySet()));
+        if(paths.add(path))prefs(c).edit().putStringSet(key,paths).apply();
+    }
+    static Set<String> scanDirectories(Context c,String id){
+        Set<String> saved=prefs(c).getStringSet(id==null?"playlist_directories":"directories_"+id,null);
+        Set<String> paths=new LinkedHashSet<>();
+        if(saved!=null)paths.addAll(saved);
+        paths.remove("");
+        paths.remove("/");
+        return paths;
+    }
     static void show(Activity a,Runnable changed){List<Module> modules=all(a);String[] choices=new String[modules.size()+1];choices[0]="创建首页页签";for(int i=0;i<modules.size();i++)choices[i+1]=modules.get(i).name;showList(a,"自定义首页页签",choices,i->{if(i==0)edit(a,null,changed);else manage(a,modules.get(i-1).id,changed);});}
-    static void manage(Activity a,String id,Runnable changed){Module m=get(a,id);if(m==null){changed.run();return;}new TvChoiceDialog(a,m.name,new String[]{"导入专属目录","重命名","上移","下移","清空导入内容","删除页签"},-1,i->{
+    static void manage(Activity a,String id,Runnable changed){Module m=get(a,id);if(m==null){changed.run();return;}new TvChoiceDialog(a,m.name,new String[]{"导入专属目录","重命名","上移","下移","清空导入内容","删除页签","扫描"},-1,i->{
         if(i==0)SourceBrowser.show(a,id,changed);
+        else if(i==6)SourceBrowser.scan(a,id,changed);
         else if(i==1)edit(a,m,changed);
         else if(i==2||i==3){List<Module> modules=all(a);for(int at=0;at<modules.size();at++)if(modules.get(at).id.equals(id)){int next=at+(i==2?-1:1);if(next>=0&&next<modules.size())Collections.swap(modules,at,next);break;}save(a,modules);changed.run();}
         else if(i==4)new TvChoiceDialog(a,"清空“"+m.name+"”的导入内容？",new String[]{"保留内容","清空内容（保留源文件）"},-1,choice->{
             if(choice==1){MusicLibrary.write(a,"module_"+id,Collections.emptyList());changed.run();android.widget.Toast.makeText(a,"已清空页签内容，源文件保留",0).show();}
         }).show();
-        else new TvChoiceDialog(a,"删除“"+m.name+"”？",new String[]{"保留模块","删除页签（保留源文件）"},-1,choice->{if(choice==1){List<Module> modules=all(a);for(int at=modules.size()-1;at>=0;at--)if(modules.get(at).id.equals(id))modules.remove(at);save(a,modules);MusicLibrary.write(a,"module_"+id,Collections.emptyList());changed.run();}}).show();
+        else new TvChoiceDialog(a,"删除“"+m.name+"”？",new String[]{"保留模块","删除页签（保留源文件）"},-1,choice->{if(choice==1){List<Module> modules=all(a);for(int at=modules.size()-1;at>=0;at--)if(modules.get(at).id.equals(id))modules.remove(at);save(a,modules);prefs(a).edit().remove("directories_"+id).apply();MusicLibrary.write(a,"module_"+id,Collections.emptyList());changed.run();}}).show();
     }).show();}
     private static void showList(Activity a,String title,String[] choices,TvChoiceDialog.Choice action){
         Dialog d=new Dialog(a);d.requestWindowFeature(1);LinearLayout panel=new LinearLayout(a);panel.setOrientation(1);panel.setPadding(Ui.dp(a,24),Ui.dp(a,24),Ui.dp(a,24),Ui.dp(a,20));Ui.dialogGlass(a,panel,16);panel.addView(Ui.text(a,title,24,Ui.TEXT,false),new LinearLayout.LayoutParams(-1,Ui.dp(a,48)));

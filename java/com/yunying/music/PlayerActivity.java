@@ -46,6 +46,72 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
     private Lrc lrc = new Lrc();
     private int shownLyricIndex=Integer.MIN_VALUE;
     private Bitmap cover;
+    private android.view.TextureView video;
+    private LinearLayout audioPanel,page;
+    private FrameLayout videoStage;
+    private boolean videoMode,wakeTouch;
+    private int wakeKey=-1;
+    private long lastControlInput;
+    private void revealVideoControls(){
+        lastControlInput=android.os.SystemClock.uptimeMillis();
+        if(page.getVisibility()!=View.VISIBLE){
+            page.setVisibility(View.VISIBLE);
+            btnPlay.requestFocus();
+        }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int key=event.getKeyCode();
+        if(key==wakeKey){
+            if(event.getAction()==KeyEvent.ACTION_UP)wakeKey=-1;
+            return true;
+        }
+        if(videoMode && event.getAction()==KeyEvent.ACTION_DOWN){
+            boolean hidden=page.getVisibility()!=View.VISIBLE;
+            revealVideoControls();
+            if(hidden && ((key>=KeyEvent.KEYCODE_DPAD_UP && key<=KeyEvent.KEYCODE_DPAD_CENTER)
+                    || key==KeyEvent.KEYCODE_ENTER)){
+                wakeKey=key;
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
+        int action=event.getActionMasked();
+        if(videoMode && action==android.view.MotionEvent.ACTION_DOWN)
+            wakeTouch=page.getVisibility()!=View.VISIBLE;
+        if(videoMode)revealVideoControls();
+        if(wakeTouch){
+            if(action==android.view.MotionEvent.ACTION_UP || action==android.view.MotionEvent.ACTION_CANCEL)wakeTouch=false;
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+    private android.view.Surface videoSurface;
+
+    private void updateVideo(PlayerService service,Entry entry){
+        boolean visible=entry!=null && entry.isVideo();
+        if(videoMode!=visible){
+            videoMode=visible;
+            videoStage.setVisibility(visible?View.VISIBLE:View.GONE);
+            page.setBackground(visible?new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0,0,0,Ui.light?0xEBF2F6FC:0xD9000000}):null);
+            revealVideoControls();
+        }
+        if(visible){
+            if(!service.isPlaying() || dragging || queuePanel!=null || !hasWindowFocus())revealVideoControls();
+            else if(android.os.SystemClock.uptimeMillis()-lastControlInput>=4000)page.setVisibility(View.INVISIBLE);
+        }
+        audioPanel.setVisibility(visible?View.GONE:View.VISIBLE);
+        if(!visible || service==null || videoSurface==null)return;
+        service.attachVideo(videoSurface);
+        int w=video.getWidth(),h=video.getHeight(),vw=service.videoWidth(),vh=service.videoHeight();
+        if(w<=0||h<=0||vw<=0||vh<=0)return;
+        float fit=Math.min((float)w/vw,(float)h/vh);
+        android.graphics.Matrix transform=new android.graphics.Matrix();
+        transform.setScale(vw*fit/w,vh*fit/h,w/2f,h/2f);
+        video.setTransform(transform);
+    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -102,11 +168,35 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
         scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             Ui.light?new int[]{0x88F2F6FC,0xB0F2F6FC,0xA0F2F6FC}:new int[]{0x55000000,0x66000000,0x55000000}));
         root.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout page = new LinearLayout(this); page.setOrientation(1);
+        videoStage=new FrameLayout(this);
+        videoStage.setBackgroundColor(0xFF000000);
+        videoStage.setVisibility(View.GONE);
+        root.addView(videoStage,new FrameLayout.LayoutParams(-1,-1));
+        page = new LinearLayout(this); page.setOrientation(1);
         page.setPadding(Ui.dp(this,48),Ui.dp(this,32),Ui.dp(this,48),Ui.dp(this,36));
         root.addView(page,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout top = new LinearLayout(this); top.setOrientation(wide?0:1); top.setGravity(Gravity.CENTER_VERTICAL);
-        page.addView(top,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout mediaArea=new FrameLayout(this);
+        page.addView(mediaArea,new LinearLayout.LayoutParams(-1,0,1));
+        audioPanel=top;
+        mediaArea.addView(top,new FrameLayout.LayoutParams(-1,-1));
+        video=new android.view.TextureView(this);
+        videoStage.addView(video,new FrameLayout.LayoutParams(-1,-1));
+        video.setSurfaceTextureListener(new android.view.TextureView.SurfaceTextureListener(){
+            public void onSurfaceTextureAvailable(android.graphics.SurfaceTexture texture,int w,int h){
+                videoSurface=new android.view.Surface(texture);
+                PlayerService service=PlayerService.instance;
+                if(service!=null)updateVideo(service,service.current());
+            }
+            public boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture texture){
+                if(PlayerService.instance!=null)PlayerService.instance.detachVideo(videoSurface);
+                if(videoSurface!=null)videoSurface.release();
+                videoSurface=null;
+                return true;
+            }
+            public void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture texture,int w,int h){}
+            public void onSurfaceTextureUpdated(android.graphics.SurfaceTexture texture){}
+        });
         int heightDp=(int)Ui.height(this);boolean compact=heightDp<440;
         int size=Ui.dp(this,wide?Math.max(160,Math.min(272,heightDp-220)):170);
         coverWrap=new FrameLayout(this); coverWrap.setBackground(Ui.round(Ui.CARD,this,12)); coverWrap.setClipToOutline(true);
@@ -231,6 +321,7 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
     private void sync() {
         PlayerService s = PlayerService.instance;
         if (s == null) {
+            updateVideo(null,null);
             Ui.setText(title,"未在播放");
             Ui.setText(artistLine,"");
             Ui.setText(btnPlay,"▶");
@@ -239,13 +330,16 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
         }
         if(!bound){s.setListener(this);bound=true;}
         Entry e = s.current();
+        updateVideo(s,e);
         Ui.setText(modeButton,s.modeLabel());
         Ui.setText(favoriteButton,MusicLibrary.favorite(this, e) ? "已收藏" : "收藏");
         favoriteButton.setSelected(MusicLibrary.favorite(this, e));
         Ui.setText(queueButton,"播放队列 · " + s.getQueue().size());
         if (e != null && !(MusicLibrary.key(e)+(e.audiobook?":book":":music")).equals(shownTrack)) {
+            if(videoMode)revealVideoControls();
             shownTrack = MusicLibrary.key(e)+(e.audiobook?":book":":music");
-            onTrackChanged(e, s.getDuration());
+            if(e.isVideo())metadataRequest++;
+            else onTrackChanged(e, s.getDuration());
         }
         Ui.setText(effectButton,"音效 · "+SoundEffects.name(Config.audioEffect));
         Ui.setText(title,e == null ? "未在播放" : MusicLibrary.songTitle(this,e));
@@ -338,7 +432,7 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
                         if (wantLrc && (!refresh||parsed.size()>0)) {
                             lyricTip.setVisibility(lrc.size()>0?View.INVISIBLE:View.VISIBLE);
                             Ui.setText(lyricTip,lrc.size() > 0
-                                    ? (("kugou".equals(src) || "netease".equals(src))
+                                    ? (("kugou".equals(src) || "netease".equals(src) || "lrclib".equals(src))
                                         ? "歌词 · 在线匹配" : "歌词 · 本地缓存")
                                     : ("暂无歌词" + (err.length() > 0 ? "（" + err + "）" : "")));
                         }

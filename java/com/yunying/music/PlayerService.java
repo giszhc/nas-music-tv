@@ -105,6 +105,17 @@ public class PlayerService extends Service {
     private final List<Entry> queue = new ArrayList<>();
     private int index = -1;
     private MediaPlayer mp;
+    private android.view.Surface videoSurface;
+    void attachVideo(android.view.Surface surface){
+        if(videoSurface==surface)return;
+        videoSurface=surface;
+        if(mp!=null)mp.setSurface(surface);
+    }
+    void detachVideo(android.view.Surface surface){
+        if(videoSurface==surface)attachVideo(null);
+    }
+    int videoWidth(){return mp!=null&&!preparing?mp.getVideoWidth():0;}
+    int videoHeight(){return mp!=null&&!preparing?mp.getVideoHeight():0;}
     private java.util.concurrent.Future<?> loadingTask;
     private Runnable loadTimeout;
     private String loadingStatus="";
@@ -260,6 +271,7 @@ public class PlayerService extends Service {
         }
         try {
             mp = new MediaPlayer();
+            if(videoSurface!=null && current()!=null && current().isVideo())mp.setSurface(videoSurface);
             mp.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)

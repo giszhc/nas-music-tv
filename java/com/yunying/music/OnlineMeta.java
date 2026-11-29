@@ -46,7 +46,7 @@ public class OnlineMeta {
     /** 手动重新匹配跳过旧缓存，失败时保留磁盘上的已有资源。 */
     public static Meta fetch(String cacheDir, String rawName, int durationMs, boolean refresh) {
         String[] ta = splitName(rawName);
-        return fetchFields(cacheDir,ta[0],ta[1],cleanForQuery(rawName),durationMs,refresh);
+        return fetchFields(cacheDir,ta[0],ta[1],(ta[1]+" "+ta[0]).trim(),durationMs,refresh);
     }
 
     /** 手工字段不经过文件名拆分，避免连字符、下划线等被误认为分隔符。 */
@@ -59,7 +59,7 @@ public class OnlineMeta {
         if (query.length() == 0) query = m.title;
         if (query.trim().length() == 0) return m;
 
-        String key = md5(query + "|" + (durationMs / 1000));
+        String key = md5("match2|" + title + "|" + artist + "|" + query + "|" + (durationMs / 1000));
         File lrcCache = cacheDir == null ? null : new File(cacheDir, key + ".lrc");
         File imgCache = cacheDir == null ? null : new File(cacheDir, key + ".jpg");
 
@@ -79,7 +79,7 @@ public class OnlineMeta {
 
         NetEaseSong hit = null;
         try {
-            hit = searchNetease(query, m.title, m.artist, durationMs);
+            hit = searchNetease(query, title, artist, durationMs);
         } catch (Exception e) {
             m.error = "网易云搜索失败：" + msg(e);
         }
@@ -93,7 +93,7 @@ public class OnlineMeta {
 
         if (!m.hasLrc()) {
             try {
-                String lrc = kugouLyric(query, durationMs);
+                String lrc = kugouLyric(query, m.title, m.artist, durationMs);
                 if (lrc != null && lrc.trim().length() > 0) {
                     m.lrc = lrc;
                     m.lyricSource = "kugou";
@@ -136,7 +136,59 @@ public class OnlineMeta {
                 }
             }
         }
+        if(!m.hasLrc()){
+            try{
+                String lyric=lookupFallback(title,artist,durationMs,true);
+                if(!lyric.isEmpty()){
+                    m.lrc=lyric;
+                    m.lyricSource="lrclib";
+                    if(lrcCache!=null)writeText(lrcCache,lyric);
+                }
+            }catch(Exception ex){if(m.error.isEmpty())m.error="LRCLIB 歌词查询失败："+msg(ex);}
+        }
+        if(m.cover==null){
+            try{
+                String url=lookupFallback(title,artist,durationMs,false);
+                if(url.startsWith("https://")){
+                    byte[] image=Http.bytes(url,null);
+                    if(image!=null && image.length>1024 && (image[0]&255)==255 && (image[1]&255)==216){
+                        m.cover=image;
+                        if(imgCache!=null)writeBytes(imgCache,image);
+                    }
+                }
+            }catch(Exception ex){if(m.error.isEmpty())m.error="Deezer 封面查询失败："+msg(ex);}
+        }
         return m;
+    }
+
+    private static String lookupFallback(String title,String artist,int durationMs,boolean lyrics) throws Exception{
+        String url=lyrics?"https://lrclib.net/api/search?track_name="+Http.enc(title)
+                +(artist.isEmpty()?"":"&artist_name="+Http.enc(artist))
+                :"https://api.deezer.com/search?limit=20&q="+Http.enc((artist+" "+title).trim());
+        String body=Http.get(url,null,8000);
+        JSONArray rows=lyrics?new JSONArray(body):new JSONObject(body).optJSONArray("data");
+        if(rows==null)return "";
+        String best="";
+        long bestDiff=Long.MAX_VALUE;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.optJSONObject(i);
+            if(row==null || !sameField(title,row.optString(lyrics?"trackName":"title")))continue;
+            JSONObject singer=row.optJSONObject("artist");
+            String name=lyrics?row.optString("artistName"):singer==null?"":singer.optString("name");
+            if(!artist.isEmpty() && !sameField(artist,name))continue;
+            long seconds=row.optLong("duration",0);
+            long diff=durationMs>0 && seconds>0?Math.abs(seconds*1000-durationMs):Long.MAX_VALUE;
+            if(diff!=Long.MAX_VALUE && diff>10000)continue;
+            if(artist.isEmpty() && (diff==Long.MAX_VALUE || diff>3000))continue;
+            JSONObject album=row.optJSONObject("album");
+            String value=lyrics?(row.isNull("syncedLyrics")?"":row.optString("syncedLyrics"))
+                    :album==null?"":album.optString("cover_big",album.optString("cover_medium"));
+            if(!value.trim().isEmpty() && (best.isEmpty() || diff<bestDiff)){
+                best=value;
+                bestDiff=diff;
+            }
+        }
+        return best;
     }
 
     /** 歌手头像按准确姓名查询，失败返回空，避免用其他歌手图片填充。 */
@@ -169,9 +221,8 @@ public class OnlineMeta {
         String s = raw == null ? "" : raw.trim();
         int dot = s.lastIndexOf('.');
         if (dot > 0) s = s.substring(0, dot);
-        s = s.replaceAll("\\[[^\\]]*\\]", " ")      // [320K] [Hi-Res]
-                .replaceAll("【[^】]*】", " ")
-                .replaceAll("\\([^)]*(live|remix|伴奏|翻自)[^)]*\\)", " ")
+        s = s.replaceAll("(?i)\\[(320k(?:bps)?|hi-res|flac|无损)\\]", " ")
+                .replaceAll("(?i)【(320k|hi-res|flac|无损)】", " ")
                 .replaceAll("\\s+", " ").trim();
         s = s.replaceFirst("^\\d{1,3}[\\s.\\-_、]+", "");  // 去掉序号
         String title = s, artist = "";
@@ -243,22 +294,28 @@ public class OnlineMeta {
                 JSONObject a0 = ar.optJSONObject(0);
                 if (a0 != null) c.artist = a0.optString("name", "");
             }
-            int score = 0;
-            if (c.name.equalsIgnoreCase(title)) score += 100;
-            else if (c.name.contains(title) || title.contains(c.name)) score += 55;
-            if (artist.length() > 0 && c.artist.contains(artist)) score += 40;
+            if(!sameField(title,c.name))continue;
+            if(!artist.isEmpty()){
+                boolean found=false;
+                for(int n=0;ar!=null && n<ar.length();n++){
+                    JSONObject singer=ar.optJSONObject(n);
+                    if(singer!=null && sameField(artist,singer.optString("name")))found=true;
+                }
+                if(!found)continue;
+            }
+            int score=100;
             if (durationMs > 0 && c.duration > 0) {
                 long d = Math.abs(c.duration - durationMs);
                 if (d <= 3000) score += 40;
                 else if (d <= 10000) score += 18;
-                else if (d > 60000) score -= 25;
+                else continue;
             }
             if (score > bestScore) {
                 bestScore = score;
                 best = c;
             }
         }
-        return bestScore >= 40 ? best : null;
+        return best;
     }
 
     private static String neteaseLyric(String id) throws Exception {
@@ -273,7 +330,7 @@ public class OnlineMeta {
 
     /* ------------------------------- 酷狗 ------------------------------- */
 
-    private static String kugouLyric(String query, int durationMs) throws Exception {
+    private static String kugouLyric(String query, String title, String artist, int durationMs) throws Exception {
         String url = KUGOU_SEARCH + "?ver=1&man=yes&client=pc&keyword=" + Http.enc(query)
                 + "&duration=" + Math.max(0, durationMs);
         Map<String, String> h = new HashMap<>();
@@ -286,7 +343,11 @@ public class OnlineMeta {
         long bestDiff = Long.MAX_VALUE;
         for (int i = 0; i < cand.length(); i++) {
             JSONObject c = cand.getJSONObject(i);
-            long d = durationMs > 0 ? Math.abs(c.optLong("duration", 0) - durationMs) : 0;
+            if(!sameField(title,c.optString("song")))continue;
+            if(!artist.isEmpty() && !sameField(artist,c.optString("singer")))continue;
+            long duration=c.optLong("duration",0);
+            long d=durationMs>0 && duration>0 ? Math.abs(duration-durationMs) : Long.MAX_VALUE;
+            if(d!=Long.MAX_VALUE && d>10000)continue;
             if (id == null || d < bestDiff) {
                 bestDiff = d;
                 id = c.optString("id");
@@ -304,6 +365,16 @@ public class OnlineMeta {
     }
 
     /* ------------------------------- 工具 ------------------------------- */
+
+    private static boolean sameField(String expected,String candidate){
+        String left=normalized(expected);
+        return !left.isEmpty() && left.equals(normalized(candidate));
+    }
+
+    private static String normalized(String value){
+        return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC)
+                .toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s\\p{P}]+","");
+    }
 
     static String md5(String s) {
         try {

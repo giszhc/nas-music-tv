@@ -26,6 +26,84 @@ final class SourceBrowser {
     private boolean closed,loading,books,importing;
     static void show(Activity activity,Runnable changed){new SourceBrowser(activity,null,changed).show();}
     static void show(Activity activity,String moduleId,Runnable changed){new SourceBrowser(activity,moduleId,changed).show();}
+    static void scan(Activity activity,String id,Runnable changed){
+        Set<String> paths=HomeModules.scanDirectories(activity,id);
+        List<android.net.Uri> localTrees=new ArrayList<>();
+        if(id==null){
+            for(android.content.UriPermission grant:activity.getContentResolver().getPersistedUriPermissions()){
+                if(grant.isReadPermission())localTrees.add(grant.getUri());
+            }
+        }
+        if(paths.isEmpty()&&localTrees.isEmpty()){
+            Toast.makeText(activity,"请先在设置中为此播放列表关联具体目录",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Dialog progress=new Dialog(activity);
+        progress.requestWindowFeature(1);
+        LinearLayout panel=new LinearLayout(activity);
+        panel.setGravity(Gravity.CENTER);
+        int pad=Ui.dp(activity,18);
+        panel.setPadding(pad,pad,pad,pad);
+        Ui.dialogGlass(activity,panel,16);
+        ProgressBar spinner=new ProgressBar(activity);
+        spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.TEXT));
+        int size=Ui.dp(activity,22);
+        panel.addView(spinner,new LinearLayout.LayoutParams(size,size));
+        TextView label=Ui.text(activity,"扫描中…",17,Ui.TEXT,false);
+        label.setPadding(Ui.dp(activity,12),0,0,0);
+        panel.addView(label);
+        progress.setContentView(panel);
+        progress.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        progress.getWindow().setDimAmount(.15f);
+        progress.setCanceledOnTouchOutside(false);
+        Thread worker=new Thread(()->{
+            try{
+                List<Entry> roots=new ArrayList<>();
+                for(String path:paths){
+                    Entry directory=new Entry(path,true,Entry.SRC_NAS);
+                    directory.path=path;
+                    roots.add(directory);
+                }
+                DirectoryImport.Result result=new DirectoryImport.Result();
+                if(!roots.isEmpty()){
+                    try{
+                        if(!Config.nasReady())throw new IllegalStateException();
+                        if(Config.nasSid.isEmpty())Synology.login();
+                        DirectoryImport.Result nas=DirectoryImport.scan(roots,
+                            directory->Synology.list(directory.path),(directories,songs)->{});
+                        result.songs.addAll(nas.songs);
+                        result.failedDirectories+=nas.failedDirectories;
+                    }catch(InterruptedException interrupted){throw interrupted;}
+                    catch(Exception inaccessible){result.failedDirectories+=roots.size();}
+                }
+                for(android.net.Uri tree:localTrees){
+                    try{result.songs.addAll(LocalImportActivity.scanTree(activity.getContentResolver(),tree));}
+                    catch(InterruptedException interrupted){throw interrupted;}
+                    catch(Exception inaccessible){result.failedDirectories++;}
+                }
+                activity.runOnUiThread(()->{
+                    if(activity.isFinishing()||activity.isDestroyed()||!progress.isShowing())return;
+                    if(id==null)MusicLibrary.addToPlaylist(activity,result.songs);
+                    else HomeModules.add(activity,id,result.songs);
+                    progress.dismiss();
+                    changed.run();
+                    if(result.failedDirectories>0)Toast.makeText(activity,
+                        result.failedDirectories+" 个目录读取失败，可重新扫描",Toast.LENGTH_SHORT).show();
+                });
+            }catch(InterruptedException interrupted){
+                Thread.currentThread().interrupt();
+            }catch(Exception error){
+                activity.runOnUiThread(()->{
+                    if(activity.isFinishing()||activity.isDestroyed()||!progress.isShowing())return;
+                    progress.dismiss();
+                    Toast.makeText(activity,"扫描失败，请检查群晖连接后重试",Toast.LENGTH_SHORT).show();
+                });
+            }
+        },"NAS playlist scan");
+        progress.setOnCancelListener(dialog->worker.interrupt());
+        progress.show();
+        worker.start();
+    }
     private SourceBrowser(Activity activity,String moduleId,Runnable changed){this.moduleId=moduleId;HomeModules.Module module=moduleId==null?null:HomeModules.get(activity,moduleId);books=module!=null&&module.spoken;this.activity=activity;this.onChanged=changed;this.dialog=new Dialog(activity);}
     private TextView button(String text,View.OnClickListener click) {
         TextView view=Ui.text(activity,text,14,Ui.TEXT,false);view.setPadding(Ui.dp(activity,16),Ui.dp(activity,10),Ui.dp(activity,16),Ui.dp(activity,10));view.setId(View.generateViewId());view.setFocusable(true);view.setClickable(true);view.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT));view.setBackground(Ui.cardFocusable(activity,12));view.setOnClickListener(click);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=Ui.dp(activity,8);view.setLayoutParams(lp);return view;
@@ -53,13 +131,15 @@ final class SourceBrowser {
     private void importDirectory(){
         if(loading||importing||closed)return;
         final List<Entry> initial=new ArrayList<>(entries);
+        if(moduleId!=null || !books)
+            HomeModules.rememberDirectory(activity,moduleId,stack.isEmpty()?"":stack.get(stack.size()-1).path);
         final int ticket=++request;importing=true;
         add.setEnabled(false);add.setAlpha(.45f);status.setText("正在扫描当前目录及所有子目录…");
         io.execute(()->{
             try {
                 DirectoryImport.Result result=DirectoryImport.scan(initial,
                     directory->Synology.list(directory.path),
-                    (directories,songs)->ui.post(()->{if(!closed&&ticket==request)status.setText("已扫描 "+directories+" 个子目录，找到 "+songs+" 首音频…");}));
+                    (directories,songs)->ui.post(()->{if(!closed&&ticket==request)status.setText("已扫描 "+directories+" 个子目录，找到 "+songs+" 个媒体文件…");}));
                 ui.post(()->{
                     if(closed||ticket!=request)return;
                     int count=importEntries(result.songs);importing=false;add.setEnabled(true);add.setAlpha(1f);
@@ -85,16 +165,16 @@ final class SourceBrowser {
             catch(Exception ex){error=ex.getMessage()==null?"读取失败":ex.getMessage();}
             final List<Entry> data=result;final String message=error;
             ui.post(()->{if(closed||ticket!=request)return;loading=false;if(message!=null){status.setText("读取失败："+message+"，请检查群晖连接后重试");return;}
-                for(Entry e:data)if(e.dir||e.isAudio())entries.add(e);
+                for(Entry e:data)if(e.dir||e.isPlayable())entries.add(e);
                 Collections.sort(entries,(a,b)->a.dir!=b.dir?(a.dir?-1:1):a.name.compareToIgnoreCase(b.name));
                 int songs=0;
-                for(Entry e:entries)if(e.isAudio())songs++;
+                for(Entry e:entries)if(e.isPlayable())songs++;
                 directoryList=new TvVirtualList(activity,entries.size(),1,44,8,(i,recycled)->{
-                    Entry e=entries.get(i);TextView row=recycled instanceof TextView?(TextView)recycled:Ui.text(activity,"",14,Ui.TEXT,false);row.setText((e.dir?"打开目录  ":"音频  ")+e.title());row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Ui.dp(activity,16),0,Ui.dp(activity,16),0);return row;
+                    Entry e=entries.get(i);TextView row=recycled instanceof TextView?(TextView)recycled:Ui.text(activity,"",14,Ui.TEXT,false);row.setText((e.dir?"打开目录  ":e.isVideo()?"视频  ":"音频  ")+e.title());row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Ui.dp(activity,16),0,Ui.dp(activity,16),0);return row;
                 });
                 rows.addView(directoryList,new FrameLayout.LayoutParams(-1,-1));
                 directoryList.up(()->sourceNas.requestFocus()).right(()->{if(add.isEnabled())add.requestFocus();}).clicked(i->{if(importing)return;Entry e=entries.get(i);if(e.dir){stack.add(e);load();}else{int count=importEntries(Collections.singletonList(e));status.setText(count==0?"内容已存在":"已添加到"+(moduleId!=null?HomeModules.name(activity,moduleId):books?"听书馆":"播放列表"));if(onChanged!=null)onChanged.run();}});
-                boolean canImport=!entries.isEmpty();status.setText(canImport?songs+" 首音频 · 导入将包含所有子目录":"当前目录为空");add.setEnabled(canImport);add.setAlpha(canImport?1f:.45f);
+                boolean canImport=!entries.isEmpty();status.setText(canImport?songs+" 个媒体文件 · 导入将包含所有子目录":"当前目录为空");add.setEnabled(canImport);add.setAlpha(canImport?1f:.45f);
                 // 末行按下进入固定操作栏，其他行始终沿数据位置继续向下。
                 directoryList.bottom(()->{if(add.isEnabled())add.requestFocus();});
                 if(restoreRows&&!entries.isEmpty())directoryList.focusPosition(0);

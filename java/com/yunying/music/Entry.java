@@ -7,6 +7,7 @@ public class Entry {
     public static final String SRC_LOCAL="local";
 
     public String name = "";
+    public String mimeType = "";
     public String path = "";     // NAS 绝对路径
     public String id = "";       // 保留旧版条目标识以兼容本地元数据键
     public boolean dir = false;
@@ -23,16 +24,20 @@ public class Entry {
     }
 
     private static final String[] AUDIO_EXT = {
-            "mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "ape", "aiff", "aif", "mp4"
+            "mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "ape", "aiff", "aif", "wma"
     };
 
-    public boolean isAudio() {
+    private static final String[] VIDEO_EXT={"mp4","m4v","mkv","webm","mov","avi","3gp","ts","m2ts","mpeg","mpg","wmv","asf","flv","f4v","mts","m2v","vob","ogv","3g2","rm","rmvb","mxf"};
+    public boolean isVideo(){return !dir && (mimeType.startsWith("video/") || (!mimeType.startsWith("audio/") && hasExtension(VIDEO_EXT)));}
+    public boolean isAudio(){return !dir && (mimeType.startsWith("audio/") || (!mimeType.startsWith("video/") && hasExtension(AUDIO_EXT)));}
+    public boolean isPlayable(){return isAudio()||isVideo();}
+    private boolean hasExtension(String[] extensions) {
         if (dir) return false;
-        String n = name.toLowerCase();
+        String n = name.trim().toLowerCase(java.util.Locale.ROOT);
         int dot = n.lastIndexOf('.');
         if (dot < 0) return false;
         String ext = n.substring(dot + 1);
-        for (String a : AUDIO_EXT) if (a.equals(ext)) return true;
+        for (String a : extensions) if (a.equals(ext)) return true;
         return false;
     }
 

@@ -26,7 +26,7 @@ final class DirectoryImport {
                 catch(Exception ex){result.failedDirectories++;}
                 directories++;
                 progress.update(directories,result.songs.size());
-            }else if(entry.isAudio())result.songs.add(entry);
+            }else if(entry.isPlayable())result.songs.add(entry);
         }
         progress.update(directories,result.songs.size());
         return result;

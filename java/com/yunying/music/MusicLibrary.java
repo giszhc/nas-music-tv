@@ -26,7 +26,7 @@ public final class MusicLibrary {
         JSONArray a = new JSONArray();
         for (Entry e : entries) try {
             JSONObject j = new JSONObject();
-            j.put("name", e.name); j.put("path", e.path); j.put("id", e.id);
+            j.put("mimeType",e.mimeType); j.put("name", e.name); j.put("path", e.path); j.put("id", e.id);
             j.put("audiobook",e.audiobook); j.put("source", e.source); j.put("size", e.size); a.put(j);
         } catch (Exception ignored) { }
         return a;
@@ -41,8 +41,8 @@ public final class MusicLibrary {
                 Entry e = new Entry(j.optString("name"), false, j.optString("source", Entry.SRC_NAS));
                 if(!Entry.SRC_NAS.equals(e.source)&&!Entry.SRC_LOCAL.equals(e.source))continue;
                 e.audiobook=j.optBoolean("audiobook",false)||"books".equals(name)||"bookRecent".equals(name);
-                e.path = j.optString("path"); e.id = j.optString("id"); e.size = j.optLong("size");
-                if (e.isAudio()) out.add(e);
+                e.mimeType=j.optString("mimeType"); e.path = j.optString("path"); e.id = j.optString("id"); e.size = j.optLong("size");
+                if (e.isPlayable()) out.add(e);
             }
         } catch (Exception ignored) { }
         return out;
@@ -68,7 +68,7 @@ public final class MusicLibrary {
         prefs(c).edit().putString("favorites", encode(list).toString()).apply();
     }
     public static boolean isBook(Context c,Entry e){return e!=null&&e.audiobook;}
-    public static int addToBooks(Context c,List<Entry> entries){List<Entry> all=read(c,"books");java.util.Set<String> keys=new java.util.HashSet<>();for(Entry e:all)keys.add(key(e));int count=0;for(Entry e:entries)if(e.isAudio()&&keys.add(key(e))){all.add(e);count++;}prefs(c).edit().putString("books",encode(all).toString()).apply();return count;}
+    public static int addToBooks(Context c,List<Entry> entries){List<Entry> all=read(c,"books");java.util.Set<String> keys=new java.util.HashSet<>();for(Entry e:all)keys.add(key(e));int count=0;for(Entry e:entries)if(e.isPlayable()&&keys.add(key(e))){all.add(e);count++;}prefs(c).edit().putString("books",encode(all).toString()).apply();return count;}
     public static void remember(Context c, Entry e) {
         if(isBook(c,e)){List<Entry> books=read(c,"bookRecent");for(int i=books.size()-1;i>=0;i--)if(key(books.get(i)).equals(key(e)))books.remove(i);books.add(0,e);if(books.size()>100)books=new ArrayList<>(books.subList(0,100));prefs(c).edit().putString("bookRecent",encode(books).toString()).apply();return;}
         List<Entry> list = read(c, "recent");
@@ -96,7 +96,7 @@ public final class MusicLibrary {
     }
     public static int addToPlaylist(Context c,List<Entry> entries) {
         List<Entry> all=playlist(c);java.util.Set<String> keys=new java.util.HashSet<>();for(Entry e:all)keys.add(key(e));
-        int count=0;for(Entry e:entries)if(e.isAudio()&&keys.add(key(e))){all.add(e);count++;}
+        int count=0;for(Entry e:entries)if(e.isPlayable()&&keys.add(key(e))){all.add(e);count++;}
         setPlaylist(c,all);catalog(c,entries);return count;
     }
 
@@ -104,7 +104,7 @@ public final class MusicLibrary {
         List<Entry> all = read(c, "catalog");
         java.util.LinkedHashMap<String, Entry> unique = new java.util.LinkedHashMap<>();
         for (Entry e : all) unique.put(key(e), e);
-        for (Entry e : entries) if (e.isAudio()) unique.put(key(e), e);
+        for (Entry e : entries) if (e.isPlayable()) unique.put(key(e), e);
         prefs(c).edit().putString("catalog", encode(new ArrayList<>(unique.values())).toString()).apply();
     }
     private static String metaKey(Entry e) {
@@ -121,7 +121,7 @@ public final class MusicLibrary {
         if (m == null) return;
         String k = metaKey(e);
         if (m.cover != null) try {
-            java.io.FileOutputStream stream = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), k + ".jpg"));
+            java.io.FileOutputStream stream = new java.io.FileOutputStream(new java.io.File(c.getFilesDir(), k + ".match2.jpg"));
             stream.write(m.cover); stream.close();
         } catch (Exception ignored) { }
     }
@@ -146,6 +146,6 @@ public final class MusicLibrary {
     }
     public static android.graphics.Bitmap artwork(Context c, Entry e) {
         android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options(); options.inSampleSize = 1;
-        return android.graphics.BitmapFactory.decodeFile(new java.io.File(c.getFilesDir(), metaKey(e) + ".jpg").getAbsolutePath(), options);
+        return android.graphics.BitmapFactory.decodeFile(new java.io.File(c.getFilesDir(), metaKey(e) + ".match2.jpg").getAbsolutePath(), options);
     }
 }
