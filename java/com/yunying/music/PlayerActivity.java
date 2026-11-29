@@ -378,7 +378,6 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
     }
     private void onTrackChanged(final Entry e, final int durationMs, final boolean refresh) {
         final int request=++metadataRequest;
-        final String matchName=MusicLibrary.matchName(this,e);
         rematching=refresh;
         if(!refresh){
         coverImg.setImageBitmap(null);
@@ -400,9 +399,7 @@ public class PlayerActivity extends Activity implements PlayerService.Listener {
             @Override public void run() {
                 if(!refresh){final Bitmap cached=MusicLibrary.artwork(PlayerActivity.this,e);if(cached!=null){final Bitmap background=Ui.blur(cached);ui.post(()->{if(request!=metadataRequest||isFinishing()||isDestroyed()||PlayerService.instance==null||PlayerService.instance.current()!=e)return;cover=cached;coverImg.setImageBitmap(roundBitmap(cached,Ui.dp(PlayerActivity.this,10)));coverText.setVisibility(View.GONE);backdrop.setImageBitmap(background);backdrop.setAlpha(1f);});}}
                 if(!wantLrc&&!wantCover)return;
-                OnlineMeta.Meta m = MusicLibrary.hasCorrection(PlayerActivity.this,e)
-                    ? OnlineMeta.fetchCorrected(metaDir(),MusicLibrary.songTitle(PlayerActivity.this,e),MusicLibrary.correctedArtist(PlayerActivity.this,e),durationMs,refresh)
-                    : OnlineMeta.fetch(metaDir(), matchName, durationMs, refresh);
+                OnlineMeta.Meta m = MusicLibrary.matchTrack(PlayerActivity.this,e,metaDir(),durationMs,refresh,wantLrc);
 
                 final Bitmap bmp = (wantCover && m.cover != null)
                         ? BitmapFactory.decodeByteArray(m.cover, 0, m.cover.length) : null;

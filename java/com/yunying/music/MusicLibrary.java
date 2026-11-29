@@ -117,6 +117,55 @@ public final class MusicLibrary {
         } catch(Exception ex){return Integer.toHexString(identity.hashCode());}
     }
     /** 在线匹配只缓存封面；歌曲名称信息仅由手动编辑更改。 */
+    static OnlineMeta.Meta matchTrack(Context context,Entry entry,String directory,int duration,boolean refresh,boolean lyrics){
+        String[] fields=OnlineMeta.splitName(entry.name);
+        boolean corrected=hasCorrection(context,entry);
+        if(corrected){
+            fields[0]=songTitle(context,entry);
+            fields[1]=correctedArtist(context,entry);
+        }
+        byte[] embedded=null;
+        android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+        try{
+            if(Entry.SRC_LOCAL.equals(entry.source))reader.setDataSource(context,android.net.Uri.parse(entry.path));
+            else reader.setDataSource(Synology.downloadUrl(entry.path),Synology.playHeaders());
+            if(!corrected){
+                String title=reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE);
+                String artist=reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST);
+                if(title!=null && !title.trim().isEmpty())fields[0]=title.trim();
+                if(artist!=null && !artist.trim().isEmpty())fields[1]=artist.trim();
+            }
+            if(duration<=0){
+                String value=reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if(value!=null)try{duration=Integer.parseInt(value);}catch(NumberFormatException ignored){}
+            }
+            byte[] bytes=reader.getEmbeddedPicture();
+            if(bytes!=null){
+                android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                options.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                int side=Math.max(options.outWidth,options.outHeight);
+                if(side>0){
+                    options.inSampleSize=1;
+                    while(side/options.inSampleSize>1024)options.inSampleSize*=2;
+                    options.inJustDecodeBounds=false;
+                    android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+                    if(bitmap!=null){
+                        java.io.ByteArrayOutputStream stream=new java.io.ByteArrayOutputStream();
+                        if(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,stream))embedded=stream.toByteArray();
+                        bitmap.recycle();
+                    }
+                }
+            }
+        }catch(RuntimeException ignored){}finally{try{reader.release();}catch(Exception ignored){}}
+        if(embedded!=null && !lyrics){
+            OnlineMeta.Meta result=new OnlineMeta.Meta();
+            result.cover=embedded;
+            return result;
+        }
+        return OnlineMeta.fetchFields(directory,fields[0],fields[1],(fields[1]+" "+fields[0]).trim(),duration,refresh,embedded);
+    }
+
     public static void metadata(Context c, Entry e, OnlineMeta.Meta m) {
         if (m == null) return;
         String k = metaKey(e);

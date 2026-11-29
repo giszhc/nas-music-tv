@@ -91,8 +91,8 @@ public class LibraryActivity extends Activity {
 
     private void preview(Entry e){
         final int ticket=++request;Bitmap image=MusicLibrary.artwork(this,e);cover.setImageBitmap(image);if(image!=null)Ui.reveal(cover);placeholder.setText(MusicLibrary.songTitle(this,e));placeholder.setVisibility(image==null?View.VISIBLE:View.GONE);
-        if(image!=null||!Config.autoCover||Config.basicService)return;
-        ui.postDelayed(()->{if(ticket!=request||isFinishing())return;io.execute(()->{java.io.File folder=new java.io.File(getCacheDir(),"meta");folder.mkdirs();OnlineMeta.Meta meta=OnlineMeta.fetch(folder.getAbsolutePath(),e.name,0);MusicLibrary.metadata(this,e,meta);Bitmap result=MusicLibrary.artwork(this,e);ui.post(()->{if(ticket!=request||isFinishing())return;cover.setImageBitmap(result);if(result!=null)Ui.reveal(cover);placeholder.setVisibility(result==null?View.VISIBLE:View.GONE);});});},250);
+        if(image!=null||e.isVideo()||e.audiobook||!Config.autoCover||Config.basicService)return;
+        ui.postDelayed(()->{if(ticket!=request||isFinishing())return;io.execute(()->{java.io.File folder=new java.io.File(getCacheDir(),"meta");folder.mkdirs();OnlineMeta.Meta meta=MusicLibrary.matchTrack(this,e,folder.getAbsolutePath(),0,false,false);MusicLibrary.metadata(this,e,meta);Bitmap result=MusicLibrary.artwork(this,e);ui.post(()->{if(ticket!=request||isFinishing())return;cover.setImageBitmap(result);if(result!=null)Ui.reveal(cover);placeholder.setVisibility(result==null?View.VISIBLE:View.GONE);});});},250);
     }
     private void grid(){
         LinkedHashMap<String,List<Entry>> grouped=groups(tab);List<String> names=new ArrayList<>(grouped.keySet());

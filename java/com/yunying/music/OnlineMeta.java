@@ -46,16 +46,16 @@ public class OnlineMeta {
     /** 手动重新匹配跳过旧缓存，失败时保留磁盘上的已有资源。 */
     public static Meta fetch(String cacheDir, String rawName, int durationMs, boolean refresh) {
         String[] ta = splitName(rawName);
-        return fetchFields(cacheDir,ta[0],ta[1],(ta[1]+" "+ta[0]).trim(),durationMs,refresh);
+        return fetchFields(cacheDir,ta[0],ta[1],(ta[1]+" "+ta[0]).trim(),durationMs,refresh,null);
     }
 
     /** 手工字段不经过文件名拆分，避免连字符、下划线等被误认为分隔符。 */
     public static Meta fetchCorrected(String cacheDir,String title,String artist,int durationMs,boolean refresh){
         title=title==null?"":title.trim();artist=artist==null?"":artist.trim();
-        return fetchFields(cacheDir,title,artist,(artist+" "+title).trim(),durationMs,refresh);
+        return fetchFields(cacheDir,title,artist,(artist+" "+title).trim(),durationMs,refresh,null);
     }
-    private static Meta fetchFields(String cacheDir,String title,String artist,String query,int durationMs,boolean refresh){
-        Meta m = new Meta();m.title=title;m.artist=artist;
+    static Meta fetchFields(String cacheDir,String title,String artist,String query,int durationMs,boolean refresh,byte[] embedded){
+        Meta m = new Meta();m.title=title;m.artist=artist;m.cover=embedded;
         if (query.length() == 0) query = m.title;
         if (query.trim().length() == 0) return m;
 
@@ -67,7 +67,7 @@ public class OnlineMeta {
             m.lrc = readText(lrcCache);
             m.lyricSource = "cache";
         }
-        if (!refresh && imgCache != null && imgCache.exists()) {
+        if (embedded==null && !refresh && imgCache != null && imgCache.exists()) {
             m.cover = readBytes(imgCache);
         }
         File infoCache = cacheDir == null ? null : new File(cacheDir, key + ".json");

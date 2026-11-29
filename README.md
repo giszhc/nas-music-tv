@@ -1,4 +1,6 @@
-# 聆境音乐 · Android 电视播放器 2.0.2
+# 聆境音乐 · Android 电视播放器 2.0.3
+
+2.0.3 优先读取歌曲内嵌封面，并使用曲目标签改善在线匹配。
 
 2.0.2 新增关联目录扫描、视频播放与自动隐藏控件，扩展歌词与封面来源，并支持识别 WMA 等媒体格式。
 
@@ -50,11 +52,11 @@
 
 ## 安装与使用
 
-安装 `YunYingMusic-2.0.2-tv.apk`，支持同签名覆盖升级。
+安装 `YunYingMusic-2.0.3-tv.apk`，支持同签名覆盖升级。
 
 ```bash
 adb connect <电视IP>:5555
-adb install -r YunYingMusic-2.0.2-tv.apk
+adb install -r YunYingMusic-2.0.3-tv.apk
 ```
 
 1. 启动进入音乐首页；按遥控器菜单键选择「设置」或「播放列表」。
@@ -88,7 +90,7 @@ bash build.sh
 ```bash
 YY_SCROLL_TRACKS=20 python3 test/fake_dsm.py 18080
 bash test/ui-probe/build.sh
-adb install -r YunYingMusic-2.0.2-tv.apk
+adb install -r YunYingMusic-2.0.3-tv.apk
 python3 test/tv_smoke.py
 python3 test/scroll_regression.py
 python3 test/motion_regression.py
