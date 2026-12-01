@@ -21,9 +21,9 @@ final class SourceBrowser {
     private final Runnable onChanged;
     private FrameLayout rows;private TvVirtualList directoryList;private final String moduleId;
     private TextView path,status,add;
-    private TextView sourceNas,musicMode,bookMode;
+    private TextView sourceNas;
     private int request;
-    private boolean closed,loading,books,importing;
+    private boolean closed,loading,importing;
     static void show(Activity activity,Runnable changed){new SourceBrowser(activity,null,changed).show();}
     static void show(Activity activity,String moduleId,Runnable changed){new SourceBrowser(activity,moduleId,changed).show();}
     static void scan(Activity activity,String id,Runnable changed){
@@ -104,7 +104,7 @@ final class SourceBrowser {
         progress.show();
         worker.start();
     }
-    private SourceBrowser(Activity activity,String moduleId,Runnable changed){this.moduleId=moduleId;HomeModules.Module module=moduleId==null?null:HomeModules.get(activity,moduleId);books=module!=null&&module.spoken;this.activity=activity;this.onChanged=changed;this.dialog=new Dialog(activity);}
+    private SourceBrowser(Activity activity,String moduleId,Runnable changed){this.moduleId=moduleId;this.activity=activity;this.onChanged=changed;this.dialog=new Dialog(activity);}
     private TextView button(String text,View.OnClickListener click) {
         TextView view=Ui.text(activity,text,14,Ui.TEXT,false);view.setPadding(Ui.dp(activity,16),Ui.dp(activity,10),Ui.dp(activity,16),Ui.dp(activity,10));view.setId(View.generateViewId());view.setFocusable(true);view.setClickable(true);view.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT));view.setBackground(Ui.cardFocusable(activity,12));view.setOnClickListener(click);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=Ui.dp(activity,8);view.setLayoutParams(lp);return view;
     }
@@ -112,27 +112,26 @@ final class SourceBrowser {
         dialog.requestWindowFeature(1);
         LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setPadding(Ui.dp(activity,24),Ui.dp(activity,20),Ui.dp(activity,24),Ui.dp(activity,20));Ui.dialogGlass(activity,panel,16);panel.setClipChildren(false);panel.setClipToPadding(false);
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title=Ui.text(activity,"添加音乐目录",23,Ui.TEXT,true);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));panel.addView(header);
-        LinearLayout sources=new LinearLayout(activity);sources.setPadding(0,Ui.dp(activity,14),0,Ui.dp(activity,10));sourceNas=button("群晖 NAS",v->{if(importing)return;stack.clear();load();});sources.addView(sourceNas);musicMode=button("导入音乐",v->{if(importing)return;books=false;add.setText("导入当前目录及子目录");status.setText("当前导入到播放列表");updateTabs();});bookMode=button("导入听书",v->{if(importing)return;books=true;add.setText("导入当前目录及子目录");status.setText("当前导入到听书馆");updateTabs();});sources.addView(musicMode);sources.addView(bookMode);panel.addView(sources);
+        TextView title=Ui.text(activity,"从群晖导入",23,Ui.TEXT,true);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));panel.addView(header);
+        sourceNas=button("返回根目录",v->{if(importing)return;stack.clear();load();});header.addView(sourceNas);
         path=Ui.text(activity,"",13,Ui.TEXT2,false);path.setSingleLine(true);path.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);panel.addView(path);
         rows=new FrameLayout(activity);panel.addView(rows,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=new LinearLayout(activity);footer.setGravity(Gravity.CENTER_VERTICAL);footer.setClipChildren(false);footer.setClipToPadding(false);footer.setPadding(0,Ui.dp(activity,12),0,0);status=Ui.text(activity,"",12,Ui.TEXT2,false);status.setMaxLines(2);footer.addView(status,new LinearLayout.LayoutParams(0,Ui.dp(activity,44),1));panel.addView(footer);
         add=button("导入当前目录及子目录",v->importDirectory());add.setGravity(Gravity.CENTER);add.setSingleLine(true);add.setEllipsize(android.text.TextUtils.TruncateAt.END);footer.addView(add,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,Ui.dp(activity,48)));
         add.setOnKeyListener((v,key,event)->{if((key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_LEFT)&&directoryList!=null&&!entries.isEmpty()){if(event.getAction()==KeyEvent.ACTION_DOWN)directoryList.focusPosition(directoryList.position());return true;}return false;});
-        if(moduleId!=null){title.setText("导入内容 · "+HomeModules.name(activity,moduleId));title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);musicMode.setVisibility(View.GONE);bookMode.setVisibility(View.GONE);add.setText("导入到“"+HomeModules.name(activity,moduleId)+"”");}
+        if(moduleId!=null){title.setText("导入内容 · "+HomeModules.name(activity,moduleId));title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add.setText("导入到“"+HomeModules.name(activity,moduleId)+"”");}
         dialog.setContentView(panel);
         dialog.setOnDismissListener(d->{closed=true;request++;ui.removeCallbacksAndMessages(null);io.shutdownNow();});
         dialog.setOnKeyListener((d,key,event)->{if(key==KeyEvent.KEYCODE_BACK&&event.getAction()==KeyEvent.ACTION_UP&&!stack.isEmpty()){back();return true;}return false;});
         dialog.show();if(dialog.getWindow()!=null){dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);dialog.getWindow().setDimAmount(.15f);dialog.getWindow().setLayout((int)(activity.getResources().getDisplayMetrics().widthPixels*.82),(int)(activity.getResources().getDisplayMetrics().heightPixels*.88));}
         Ui.installFocusMotion(panel);Ui.reveal(panel);load();
     }
-    private void updateTabs(){TextView[] tabs={sourceNas,musicMode,bookMode};boolean[] selected={true,!books,books};for(int i=0;i<tabs.length;i++){tabs[i].setSelected(selected[i]);tabs[i].setBackground(Ui.tabBackground(activity));}}
-    private int importEntries(List<Entry> items){return moduleId!=null?HomeModules.add(activity,moduleId,items):books?MusicLibrary.addToBooks(activity,items):MusicLibrary.addToPlaylist(activity,items);}
+    private int importEntries(List<Entry> items){return moduleId!=null?HomeModules.add(activity,moduleId,items):MusicLibrary.addToPlaylist(activity,items);}
     private void importDirectory(){
         if(loading||importing||closed)return;
+        if(moduleId!=null&&stack.isEmpty()){status.setText("请先进入要关联到此标签的目录");return;}
         final List<Entry> initial=new ArrayList<>(entries);
-        if(moduleId!=null || !books)
-            HomeModules.rememberDirectory(activity,moduleId,stack.isEmpty()?"":stack.get(stack.size()-1).path);
+        HomeModules.rememberDirectory(activity,moduleId,stack.isEmpty()?"":stack.get(stack.size()-1).path);
         final int ticket=++request;importing=true;
         add.setEnabled(false);add.setAlpha(.45f);status.setText("正在扫描当前目录及所有子目录…");
         io.execute(()->{
@@ -156,7 +155,7 @@ final class SourceBrowser {
         final int ticket=++request;
         final String location=stack.isEmpty()?null:stack.get(stack.size()-1).path;
         boolean restoreRows=rows.hasFocus();directoryList=null;loading=true;entries.clear();rows.removeAllViews();add.setEnabled(false);add.setAlpha(.45f);
-        updateTabs();status.setText("正在读取目录…");
+        status.setText("正在读取目录…");
         StringBuilder crumb=new StringBuilder("群晖 NAS");for(Entry e:stack)crumb.append("  /  ").append(e.name);path.setText(crumb);
         if(!Config.nasReady()){loading=false;status.setText("请先在设置中完成连接或登录");return;}
         io.execute(()->{
@@ -170,11 +169,11 @@ final class SourceBrowser {
                 int songs=0;
                 for(Entry e:entries)if(e.isPlayable())songs++;
                 directoryList=new TvVirtualList(activity,entries.size(),1,44,8,(i,recycled)->{
-                    Entry e=entries.get(i);TextView row=recycled instanceof TextView?(TextView)recycled:Ui.text(activity,"",14,Ui.TEXT,false);row.setText((e.dir?"打开目录  ":e.isVideo()?"视频  ":"音频  ")+e.title());row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Ui.dp(activity,16),0,Ui.dp(activity,16),0);return row;
+                    Entry e=entries.get(i);TextView row=recycled instanceof TextView?(TextView)recycled:Ui.text(activity,"",14,Ui.TEXT,false);row.setText((e.dir?"目录  ":e.isVideo()?"视频  ":"音频  ")+(e.dir?e.name:e.title()));row.setSingleLine(true);row.setEllipsize(android.text.TextUtils.TruncateAt.END);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Ui.dp(activity,16),0,Ui.dp(activity,16),0);return row;
                 });
                 rows.addView(directoryList,new FrameLayout.LayoutParams(-1,-1));
-                directoryList.up(()->sourceNas.requestFocus()).right(()->{if(add.isEnabled())add.requestFocus();}).clicked(i->{if(importing)return;Entry e=entries.get(i);if(e.dir){stack.add(e);load();}else{int count=importEntries(Collections.singletonList(e));status.setText(count==0?"内容已存在":"已添加到"+(moduleId!=null?HomeModules.name(activity,moduleId):books?"听书馆":"播放列表"));if(onChanged!=null)onChanged.run();}});
-                boolean canImport=!entries.isEmpty();status.setText(canImport?songs+" 个媒体文件 · 导入将包含所有子目录":"当前目录为空");add.setEnabled(canImport);add.setAlpha(canImport?1f:.45f);
+                directoryList.up(()->sourceNas.requestFocus()).right(()->{if(add.isEnabled())add.requestFocus();}).clicked(i->{if(importing)return;Entry e=entries.get(i);if(e.dir){stack.add(e);load();}else{int count=importEntries(Collections.singletonList(e));status.setText(count==0?"内容已存在":"已添加到"+(moduleId!=null?HomeModules.name(activity,moduleId):"播放列表"));if(onChanged!=null)onChanged.run();}});
+                boolean canImport=!entries.isEmpty()&&(moduleId==null||!stack.isEmpty());status.setText(canImport?songs+" 个媒体文件 · 导入将包含所有子目录":entries.isEmpty()?"当前目录为空":"请选择要导入的文件夹");add.setEnabled(canImport);add.setAlpha(canImport?1f:.45f);
                 // 末行按下进入固定操作栏，其他行始终沿数据位置继续向下。
                 directoryList.bottom(()->{if(add.isEnabled())add.requestFocus();});
                 if(restoreRows&&!entries.isEmpty())directoryList.focusPosition(0);

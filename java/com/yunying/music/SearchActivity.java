@@ -18,7 +18,14 @@ public final class SearchActivity extends Activity {
     private final Handler ui=new Handler();private final ExecutorService io=Executors.newSingleThreadExecutor();
     private volatile int generation;private PinyinIndex index;
     private String query="";private int mode,tab,lastRenderedMode=-1;
-    @Override public void onCreate(Bundle state){super.onCreate(state);Ui.immersive(this);catalog.addAll(MusicLibrary.read(this,"catalog"));if(catalog.isEmpty())catalog.addAll(MusicLibrary.playlist(this));root=new FrameLayout(this);root.setClipChildren(false);root.setBackground(new ImmersiveBackground());setContentView(root);buildKeyboard();Ui.installFocusMotion(keyboard);render(false);search();lastKey.requestFocus();}
+    @Override public void onCreate(Bundle state){super.onCreate(state);Ui.immersive(this);catalog.addAll(MusicLibrary.read(this,"catalog"));if(catalog.isEmpty())catalog.addAll(MusicLibrary.playlist(this));Set<String> keys=new HashSet<>();
+        for(Entry entry:catalog)keys.add(MusicLibrary.key(entry));
+        for(HomeModules.Module module:HomeModules.all(this)){
+            for(Entry entry:HomeModules.entries(this,module.id)){
+                if(keys.add(MusicLibrary.key(entry)))catalog.add(entry);
+            }
+        }
+        root=new FrameLayout(this);root.setClipChildren(false);root.setBackground(new ImmersiveBackground());setContentView(root);buildKeyboard();Ui.installFocusMotion(keyboard);render(false);search();lastKey.requestFocus();}
     private TextView key(String text,String kind,Runnable action){
         TextView button=kind==null?Ui.text(this,text,19,Ui.TEXT,false):new IconTextView(this,kind);button.setText(text);button.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT));button.setGravity(Gravity.CENTER);button.setFocusable(true);button.setClickable(true);button.setBackground(Ui.cardFocusable(this,4));if(android.os.Build.VERSION.SDK_INT>=26)button.setDefaultFocusHighlightEnabled(false);button.setOnClickListener(v->{lastKey=button;action.run();});return button;
     }

@@ -100,7 +100,7 @@ public class SettingsPanel {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
 
-        TextView sub = Ui.text(act, "音乐目录、连接、登录与播放偏好统一在这里管理",
+        TextView sub = Ui.text(act, "管理媒体导入、群晖连接与主题外观",
                 13, Ui.TEXT2, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -121,13 +121,32 @@ public class SettingsPanel {
         hubIcon=new ServiceSettingsActivity.ServiceMark(act);hubInfo.addView(hubIcon,new LinearLayout.LayoutParams(pad(Ui.height(act)<440?100:160),pad(Ui.height(act)<440?100:160)));
         hubCaption=Ui.text(act,"",14,Ui.TEXT2,false);hubCaption.setGravity(Gravity.CENTER);hubCaption.setPadding(0,pad(28),0,0);hubInfo.addView(hubCaption,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout form=newPage();
-        TextView directoryIntro=Ui.text(act,"从群晖导入音乐，或为首页页签管理独立内容",14,Ui.TEXT2,false);directoryIntro.setPadding(0,0,0,pad(20));form.addView(directoryIntro);
-        form.addView(directoryAction("添加音乐目录","浏览群晖文件夹 · 支持导入音乐与听书",v->{collect();SourceBrowser.show(act,()->status.setText("播放列表已更新"));}));
-        form.addView(directoryAction("导入本地目录","选择设备或外接存储中的文件夹，导入到播放列表",v->{collect();act.startActivity(new android.content.Intent(act,LocalImportActivity.class));}));
-        TextView tabsHeading=Ui.text(act,"首页页签",20,Ui.TEXT,true);tabsHeading.setPadding(0,pad(24),0,pad(12));form.addView(tabsHeading);
-        form.addView(directoryAction("自定义首页页签","创建、重命名与排序；“我的”为固定页签",v->{collect();HomeModules.show(act,()->{refreshModules();status.setText("首页页签已更新");});}));
-        moduleRows=new LinearLayout(act);moduleRows.setOrientation(1);form.addView(moduleRows);refreshModules();
-        TextView importTip=Ui.text(act,"导入包含所有子目录，已有内容自动跳过。移除页签或清空内容不会删除群晖源文件。",13,Ui.TEXT2,false);importTip.setPadding(0,pad(16),0,0);importTip.setLineSpacing(pad(4),1);form.addView(importTip);
+        form.addView(section("选择导入来源"));
+        LinearLayout sources=new LinearLayout(act);
+        sources.setClipChildren(false);
+        form.addView(sources,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams firstSource=new LinearLayout.LayoutParams(0,-1,1);
+        firstSource.rightMargin=pad(16);
+        sources.addView(directoryAction("群晖 NAS","浏览共享文件夹，导入音频和视频",v->{collect();SourceBrowser.show(act,()->status.setText("媒体内容已更新"));}),firstSource);
+        sources.addView(directoryAction("本地存储","从设备或外接存储导入到播放列表",v->{collect();act.startActivity(new android.content.Intent(act,LocalImportActivity.class));}),new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout tabsHeader=new LinearLayout(act);
+        tabsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        tabsHeader.setPadding(0,pad(22),0,pad(10));
+        form.addView(tabsHeader);
+        tabsHeader.addView(Ui.text(act,"首页页签",18,Ui.TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+        TextView createTab=Ui.action(act,"＋ 新建页签",15,v->{
+            collect();
+            HomeModules.create(act,()->{refreshModules();status.setText("已创建页签");});
+        });
+        int accent=Ui.light?0xFF155D77:0xFF99D9EE;
+        createTab.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,accent));
+        createTab.setBackground(Ui.states(Ui.roundStroke(0x1078BCD4,accent,act,22),
+                Ui.focusRing(act,22),null));
+        tabsHeader.addView(createTab,new LinearLayout.LayoutParams(pad(112),pad(44)));
+        moduleRows=new LinearLayout(act);
+        moduleRows.setOrientation(LinearLayout.VERTICAL);
+        form.addView(moduleRows);
+        refreshModules();
 
         /* ---- 群晖 NAS ---- */
         form=newPage();
@@ -172,7 +191,7 @@ public class SettingsPanel {
             card.setOnFocusChangeListener((v,focused)->{name.setTextColor(focused?Ui.TEXT_ON_LIGHT:Ui.TEXT);state.setTextColor(focused?Ui.TEXT2_ON_LIGHT:enabled?Ui.BRAND:Ui.TEXT2);});
 
         }
-        String[] sections={"音乐目录","群晖 NAS","主题外观"};
+        String[] sections={"媒体导入","群晖 NAS","主题外观"};
         for(int i=0;i<sections.length;i++) {final int index=i;TextView item=button(sections[i],Ui.PANEL,Ui.LINE,Ui.TEXT,v->selectPage(index));item.setTypeface(android.graphics.Typeface.DEFAULT);item.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,pad(20));item.setGravity(Gravity.CENTER_VERTICAL);item.setPadding(pad(16),0,pad(16),0);item.setOnFocusChangeListener((v,focused)->{if(focused)hubDescription(index);});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,pad(48));lp.bottomMargin=pad(8);nav.addView(item,lp);navigation.add(item);}
 
         /* ---- 状态 ---- */
@@ -200,7 +219,7 @@ public class SettingsPanel {
         themeChanged=true;cancelScan();ui.removeCallbacksAndMessages(null);host.removeView(root);pages.clear();navigation.clear();build();selectPage(2);
     }
     public void back(){if(detail)showHub();else close();}
-    private void hubDescription(int index){String[] descriptions={"添加音乐或听书目录，管理自己的音乐资料库","连接群晖 NAS，读取服务器中的音乐目录","切换深色或亮色光感玻璃外观"};hubCaption.setText(descriptions[index]);}
+    private void hubDescription(int index){String[] descriptions={"从群晖或本地导入音频和视频，管理首页标签","连接群晖 NAS，读取服务器中的媒体目录","切换深色或亮色光感玻璃外观"};hubCaption.setText(descriptions[index]);}
     private void showHub(){cancelScan();detail=false;heading.setText("设置");navPane.setVisibility(View.VISIBLE);hubInfo.setVisibility(View.VISIBLE);scroller.setVisibility(View.GONE);hubDescription(currentPage);if(!navigation.isEmpty())navigation.get(currentPage).requestFocus();}
     private void selectPage(int index) {
         if(index!=1)cancelScan();
@@ -226,7 +245,29 @@ public class SettingsPanel {
     }
     private void refreshModules(){
         if(moduleRows==null)return;moduleRows.removeAllViews();
-        for(HomeModules.Module module:HomeModules.all(act))moduleRows.addView(directoryAction(module.name+" · "+HomeModules.entries(act,module.id).size()+" 首","导入专属目录、排序或管理内容",v->HomeModules.manage(act,module.id,()->{refreshModules();Ui.installFocusMotion(moduleRows);} )));
+        java.util.List<HomeModules.Module> modules=HomeModules.all(act);
+        if(modules.isEmpty())moduleRows.addView(Ui.text(act,"尚未创建自定义页签",14,Ui.TEXT2,false));
+        for(HomeModules.Module module:modules){
+            LinearLayout row=new LinearLayout(act);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(pad(18),0,pad(18),0);
+            row.setBackground(Ui.cardFocusable(act,10));
+            row.setFocusable(true);
+            TextView name=Ui.text(act,module.name,17,Ui.TEXT,false);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            TextView count=Ui.text(act,HomeModules.entries(act,module.id).size()+" 项",14,Ui.TEXT2,false);
+            row.addView(count);
+            row.setOnFocusChangeListener((v,focused)->{
+                name.setTextColor(focused?Ui.TEXT_ON_LIGHT:Ui.TEXT);
+                count.setTextColor(focused?Ui.TEXT2_ON_LIGHT:Ui.TEXT2);
+            });
+            row.setOnClickListener(v->HomeModules.manage(act,module.id,this::refreshModules));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,pad(50));
+            lp.bottomMargin=pad(6);
+            moduleRows.addView(row,lp);
+        }
         Ui.installFocusMotion(moduleRows);
     }
     private int pad(int dp) { return Ui.dp(act, dp); }

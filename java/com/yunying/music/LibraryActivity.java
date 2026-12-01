@@ -21,6 +21,7 @@ public class LibraryActivity extends Activity {
     private ImageView cover;
     private SettingsPanel settings;
     private int collection,tab,request;
+    private int mediaType;
     private boolean editing,loaded;
     private String group="",selectedKey="";
     private int category;private String moduleId;private TvVirtualList songList;private android.os.Parcelable listState;
@@ -28,15 +29,40 @@ public class LibraryActivity extends Activity {
     @Override public void onCreate(Bundle state){super.onCreate(state);Ui.immersive(this);Config.load(this);moduleId=getIntent().getStringExtra("moduleId");collection=getIntent().getIntExtra("collection",defaultCollection());category=getIntent().getIntExtra("category",0);tab=Math.max(0,Math.min(2,category));group=getIntent().getStringExtra("group");if(group==null)group="";reload();build();render(false);loaded=true;tabs.get(tab).requestFocus();}
     @Override public void onResume(){super.onResume();if(loaded){boolean focused=content!=null&&content.findFocus()!=null;reload();render(focused);}}
     @Override public void onPause(){if(songList!=null)listState=songList.snapshot();super.onPause();}
-    private void reload(){tracks.clear();tracks.addAll(moduleId!=null?HomeModules.entries(this,moduleId):(collection==0||collection==6)?MusicLibrary.playlist(this):MusicLibrary.read(this,collection==3?"favorites":collection==4?"recent":collection==8?"books":collection==12?"bookRecent":collection==9?"purchased":collection==10?"purchasedBooks":"catalog"));}
+    private void reload(){tracks.clear();tracks.addAll(moduleId!=null?HomeModules.entries(this,moduleId):(collection==0||collection==6)?MusicLibrary.playlist(this):MusicLibrary.read(this,collection==3?"favorites":collection==4?"recent":collection==8?"books":collection==12?"bookRecent":collection==9?"purchased":collection==10?"purchasedBooks":"catalog"));
+        if(collection==11){java.util.Iterator<Entry> iterator=tracks.iterator();while(iterator.hasNext()){Entry e=iterator.next();if(!(e.path+e.name).matches(".*(儿童|儿歌|宝宝|童谣|kids).*"))iterator.remove();}}
+        for(Iterator<Entry> it=tracks.iterator();it.hasNext();){
+            Entry entry=it.next();
+            if((mediaType==1&&!entry.isAudio())||(mediaType==2&&!entry.isVideo()))it.remove();
+        }
+    }
     private String title(){if(moduleId!=null)return HomeModules.name(this,moduleId);if(!group.isEmpty())return group;return collection==0?"播放列表":collection==3?"我喜欢":collection==4?"最近播放":collection==8?"听书":collection==12?"收听历史":collection==9?"已购歌曲":collection==10?"已购听书":collection==6?"我的歌单 · 播放列表":collection==11?"儿童专区":tab==1?"歌手":tab==2?"专辑":"音乐";}
     private void build(){
-        if(collection==11){java.util.Iterator<Entry> iterator=tracks.iterator();while(iterator.hasNext()){Entry e=iterator.next();if(!(e.path+e.name).matches(".*(儿童|儿歌|宝宝|童谣|kids).*"))iterator.remove();}}
+
         root=new FrameLayout(this);root.setBackground(new ImmersiveBackground());setContentView(root);
         heading=Ui.text(this,title(),29,Ui.TEXT,false);heading.setSingleLine(true);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);Ui.place(root,heading,48,40,520,44);
         hint=new MenuHintView(this);hint.setText(collection==3?"按菜单键编辑":"更多");hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,Ui.dp(this,16));hint.setGravity(Gravity.CENTER);hint.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);hint.setFocusable(true);hint.setClickable(true);hint.setBackground(Ui.tabBackground(this));hint.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT2));hint.setOnClickListener(v->menu());Ui.place(root,hint,740,43,172,40);
         LinearLayout bar=new LinearLayout(this);bar.setGravity(Gravity.CENTER_VERTICAL);Ui.place(root,bar,46,98,560,44);
         for(int i=0;i<3;i++){final int index=i;TextView t=Ui.text(this,"",20,Ui.TEXT,false);t.setGravity(Gravity.CENTER);t.setPadding(Ui.dp(this,12),0,Ui.dp(this,12),0);t.setFocusable(true);t.setClickable(true);t.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT2));t.setBackground(Ui.tabBackground(this));t.setOnClickListener(v->{tab=index;group="";editing=false;listState=null;songList=null;render(false);t.requestFocus();});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-1);lp.rightMargin=Ui.dp(this,14);bar.addView(t,lp);tabs.add(t);}
+        String[] types={"全部","音频","视频"};
+        LinearLayout filters=new LinearLayout(this);
+        Ui.place(root,filters,618,98,294,44);
+        for(int i=0;i<types.length;i++){
+            final int type=i;
+            TextView button=Ui.text(this,types[i],18,Ui.TEXT,false);
+            button.setGravity(Gravity.CENTER);
+            button.setFocusable(true);
+            button.setBackground(Ui.tabBackground(this));
+            button.setTextColor(Ui.textStates(Ui.TEXT_ON_LIGHT,Ui.TEXT));
+            button.setSelected(mediaType==type);
+            button.setOnClickListener(v->{
+                mediaType=type;
+                for(int j=0;j<filters.getChildCount();j++)filters.getChildAt(j).setSelected(j==type);
+                listState=null;songList=null;selectedKey="";
+                reload();render(false);
+            });
+            filters.addView(button,new LinearLayout.LayoutParams(0,-1,1));
+        }
         content=new FrameLayout(this);content.setClipChildren(true);Ui.place(root,content,0,156,960,Math.max(30,Ui.height(this)-156));Ui.installFocusMotion(root);
     }
     private LinkedHashMap<String,List<Entry>> groups(int kind){LinkedHashMap<String,List<Entry>> map=new LinkedHashMap<>();for(Entry e:tracks){String name=kind==1?MusicLibrary.artist(this,e):MusicLibrary.album(this,e);if(kind==1&&"未知歌手".equals(name))continue;if(!map.containsKey(name))map.put(name,new ArrayList<>());map.get(name).add(e);}return map;}
@@ -53,7 +79,7 @@ public class LibraryActivity extends Activity {
         FrameLayout art=new FrameLayout(this);art.setBackground(Ui.round(Ui.PANEL,this,10));art.setClipToOutline(true);Ui.place(content,art,565,4,272,272);
         cover=new ImageView(this);cover.setScaleType(ImageView.ScaleType.CENTER_CROP);art.addView(cover,new FrameLayout.LayoutParams(-1,-1));
         placeholder=Ui.text(this,"选择歌曲",22,Ui.TEXT2,false);placeholder.setGravity(Gravity.CENTER);art.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
-        if(queue.isEmpty()){TextView empty=Ui.text(this,collection==3?"还没有喜欢的歌曲":collection==9||collection==10?"暂无已购内容":collection==8||collection==12?"暂无听书内容\n在设置的音乐目录中添加听书":"还没有歌曲\n按菜单键进入设置添加音乐",17,Ui.TEXT2,false);empty.setPadding(0,Ui.dp(this,35),0,0);viewport.addView(empty);return;}
+        if(queue.isEmpty()){TextView empty=Ui.text(this,mediaType==1?"当前列表没有音频":mediaType==2?"当前列表没有视频":collection==3?"还没有喜欢的歌曲":collection==9||collection==10?"暂无已购内容":collection==8||collection==12?"暂无听书内容\n在设置的「媒体导入」中添加听书":"还没有歌曲\n按菜单键进入设置添加音乐",17,Ui.TEXT2,false);empty.setPadding(0,Ui.dp(this,35),0,0);viewport.addView(empty);return;}
         Entry initial=queue.get(0);for(Entry e:queue)if(MusicLibrary.key(e).equals(selectedKey))initial=e;preview(initial);
         int initialIndex=queue.indexOf(initial);
         songList=new TvVirtualList(this,queue.size(),1,72,12,(i,recycled)->songCard(this,queue.get(i),false,recycled));
